@@ -1,7 +1,11 @@
-require("dotenv").config();
+const dotenv = require("dotenv");
 const express = require("express");
 const cors = require("cors");
 const { MongoClient, ServerApiVersion, ObjectId } = require("mongodb");
+
+// Load .env file
+dotenv.config();
+const stripe = require("stripe")(process.env.PAYMENT_GATEWAY_KEY);
 
 const app = express();
 const port = process.env.PORT || 5000;
@@ -299,8 +303,6 @@ async function run() {
       }
     });
 
-    
-
     // ===========================================================================================================favorite related code start ======================>>
     // ===========================================================================================================favorite related code start ======================>>
 
@@ -577,6 +579,119 @@ async function run() {
 
     // ===========================================================================================================User Review related code End ==========================>>
     // ===========================================================================================================User Review related code End ==========================>>
+
+    // ===========================================================================================================Payment Related Code Start=============================>>
+    // ===========================================================================================================Payment Related Code Start=============================>>
+
+    // ===========================================================================================================Payment Related Code end===============================>>
+
+    // POST: Create a payment intent
+    // create payment
+    app.post("/create-payment-intent", async (req, res) => {
+      try {
+        const amountInCents = req.body.amountInCents;
+
+        console.log("Amount received from client:", amountInCents); // ✅ Debug log
+
+        if (!amountInCents || typeof amountInCents !== "number") {
+          return res.status(400).json({ error: "Invalid amount" });
+        }
+
+        const paymentIntent = await stripe.paymentIntents.create({
+          amount: amountInCents,
+          currency: "usd",
+          payment_method_types: ["card"],
+        });
+
+        res.json({ clientSecret: paymentIntent.client_secret });
+      } catch (err) {
+        console.error("Stripe error:", err.message); // ✅ Error logging
+        res.status(500).json({ error: err.message });
+      }
+    });
+
+    // POST: Create a charity request
+    app.post("/charity-requests", async (req, res) => {
+      try {
+        const requestData = req.body;
+        requestData.createdAt = new Date();
+        requestData.status = "pending";
+        const result = await charityRequestCollection.insertOne(requestData);
+        res.send(result);
+      } catch (error) {
+        console.error("Error creating charity request:", error);
+        res.status(500).send({ message: "Failed to create charity request" });
+      }
+    });
+
+    app.get("/charity-requests", async (req, res) => {
+      try {
+        const requests = await charityRequestCollection.find({}).toArray();
+        res.send(requests);
+      } catch (error) {
+        console.error("Error fetching charity requests:", error);
+        res.status(500).send({ message: "Failed to fetch charity requests" });
+      }
+    });
+
+    // GET: Get charity requests by user email (from URL param)
+    app.get("/charity-requests/:email", async (req, res) => {
+      try {
+        const email = req.params.email; // ✅ use params, not query
+
+        if (!email) {
+          return res
+            .status(400)
+            .send({ message: "Email parameter is required" });
+        }
+
+        const requests = await charityRequestCollection
+          .find({ userEmail: email }) // ✅ match userEmail field
+          .toArray();
+
+        res.send(requests);
+      } catch (error) {
+        console.error("Error fetching charity requests by email:", error);
+        res
+          .status(500)
+          .send({ message: "Failed to fetch charity requests by email" });
+      }
+    });
+
+    // Add this to your server routes (before the run().catch() line)
+
+    // POST: Save payment information
+    app.post("/save-payment", async (req, res) => {
+      try {
+        const paymentData = req.body;
+
+        const result = await paymentsCollection.insertOne(paymentData);
+
+        res.send({
+          success: true,
+          paymentId: result.insertedId,
+        });
+      } catch (error) {
+        console.error("Error saving payment:", error);
+        res
+          .status(500)
+          .send({ success: false, message: "Failed to save payment" });
+      }
+    });
+
+    app.get("/payments/:email", async (req, res) => {
+      const email = req.params.email;
+      try {
+        const payments = await paymentsCollection
+          .find({ email })
+          .sort({ paymentDate: -1 }) // Latest first
+          .toArray();
+        res.send(payments);
+      } catch (error) {
+        console.error("Failed to fetch payments:", error);
+        res.status(500).send({ message: "Failed to fetch payment history" });
+      }
+    });
 
     //==============================================================================Deepseek code============================================>>
 
