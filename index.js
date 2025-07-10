@@ -185,9 +185,6 @@ async function run() {
         const id = req.params.id;
         const donationData = req.body;
 
-        console.log("Updating Donation ID:", id);
-        console.log("New Donation Data:", donationData);
-
         const result = await donationCollection.updateOne(
           { _id: new ObjectId(id) },
           { $set: donationData }
@@ -302,68 +299,10 @@ async function run() {
       }
     });
 
-    // POST: Create a review
-    app.post("/reviews", async (req, res) => {
-      try {
-        const reviewData = req.body;
-        reviewData.createdAt = new Date();
-
-        // Check if donation exists
-        const donationExists = await donationCollection.findOne({
-          _id: new ObjectId(reviewData.donationId),
-        });
-
-        if (!donationExists) {
-          return res.status(404).send({ message: "Donation not found" });
-        }
-
-        // Check if user has already reviewed this donation
-        const existingReview = await reviewsCollection.findOne({
-          donationId: reviewData.donationId,
-          reviewerEmail: reviewData.reviewerEmail,
-        });
-
-        if (existingReview) {
-          return res
-            .status(400)
-            .send({ message: "You have already reviewed this donation" });
-        }
-
-        // Validate rating
-        if (reviewData.rating < 1 || reviewData.rating > 5) {
-          return res
-            .status(400)
-            .send({ message: "Rating must be between 1 and 5" });
-        }
-
-        const result = await reviewsCollection.insertOne(reviewData);
-        res.send(result);
-      } catch (error) {
-        console.error("Error creating review:", error);
-        res.status(500).send({ message: "Failed to create review" });
-      }
-    });
-
-    // GET: Get reviews for a donation
-    app.get("/reviews/:donationId", async (req, res) => {
-      try {
-        const donationId = req.params.donationId;
-        const reviews = await reviewsCollection
-          .find({
-            donationId: donationId,
-          })
-          .sort({ createdAt: -1 })
-          .toArray();
-        res.send(reviews);
-      } catch (error) {
-        console.error("Error fetching reviews:", error);
-        res.status(500).send({ message: "Failed to fetch reviews" });
-      }
-    });
+    
 
     // ===========================================================================================================favorite related code start ======================>>
     // ===========================================================================================================favorite related code start ======================>>
-   
 
     app.post("/favorites", async (req, res) => {
       try {
@@ -418,7 +357,6 @@ async function run() {
       }
     });
 
-    
     // GET: All favorites with donation details for a specific user
     app.get("/favorites", async (req, res) => {
       try {
@@ -467,10 +405,179 @@ async function run() {
       }
     });
 
-     // ===========================================================================================================favorite related code End ========================>>
-     // ===========================================================================================================favorite related code End ========================>>
+    // ===========================================================================================================favorite related code End ========================>>
+    // ===========================================================================================================favorite related code End ========================>>
 
-     
+    // ===========================================================================================================User Review related code start ========================>>
+    // ===========================================================================================================User Review related code start ========================>>
+
+    // post a review
+
+    app.post("/reviews", async (req, res) => {
+      try {
+        const reviewData = req.body;
+        reviewData.createdAt = new Date();
+
+        // Convert donationId to ObjectId
+        reviewData.donationId = new ObjectId(reviewData.donationId);
+
+        // Check if donation exists
+        const donationExists = await donationCollection.findOne({
+          _id: reviewData.donationId,
+        });
+
+        if (!donationExists) {
+          return res.status(404).send({ message: "Donation not found" });
+        }
+
+        // Check if user has already reviewed this donation
+        const existingReview = await reviewsCollection.findOne({
+          donationId: reviewData.donationId,
+          reviewerEmail: reviewData.reviewerEmail,
+        });
+
+        if (existingReview) {
+          return res
+            .status(400)
+            .send({ message: "You have already reviewed this donation" });
+        }
+
+        // Validate rating
+        if (reviewData.rating < 1 || reviewData.rating > 5) {
+          return res
+            .status(400)
+            .send({ message: "Rating must be between 1 and 5" });
+        }
+
+        const result = await reviewsCollection.insertOne(reviewData);
+        res.send(result);
+      } catch (error) {
+        console.error("Error creating review:", error);
+        res.status(500).send({ message: "Failed to create review" });
+      }
+    });
+
+    // GET: Get reviews for a donation (update this endpoint)
+    app.get("/reviews/:donationId", async (req, res) => {
+      try {
+        const donationId = req.params.donationId;
+
+        // Convert to ObjectId for proper querying
+        const objectId = new ObjectId(donationId);
+
+        const reviews = await reviewsCollection
+          .aggregate([
+            {
+              $match: { donationId: objectId },
+            },
+            {
+              $lookup: {
+                from: "donations",
+                localField: "donationId",
+                foreignField: "_id",
+                as: "donation",
+              },
+            },
+            {
+              $unwind: "$donation",
+            },
+            {
+              $project: {
+                _id: 1,
+                reviewer: 1,
+                description: 1,
+                rating: 1,
+                createdAt: 1,
+                donationTitle: "$donation.title",
+                restaurantName: "$donation.restaurantName",
+              },
+            },
+            {
+              $sort: { createdAt: -1 },
+            },
+          ])
+          .toArray();
+
+        res.send(reviews);
+      } catch (error) {
+        console.error("Error fetching reviews:", error);
+        res.status(500).send({ message: "Failed to fetch reviews" });
+      }
+    });
+
+    // GET: Get all reviews by a specific user with donation details
+    app.get("/user-reviews", async (req, res) => {
+      try {
+        const { userEmail } = req.query;
+
+        if (!userEmail) {
+          return res.status(400).send({ message: "User email is required" });
+        }
+
+        const reviews = await reviewsCollection
+          .aggregate([
+            { $match: { reviewerEmail: userEmail } },
+            {
+              $lookup: {
+                from: "donations",
+                localField: "donationId",
+                foreignField: "_id",
+                as: "donationDetails",
+              },
+            },
+            { $unwind: "$donationDetails" },
+            {
+              $project: {
+                _id: 1,
+                donationId: 1,
+                reviewer: 1,
+                reviewerEmail: 1,
+                description: 1,
+                rating: 1,
+                createdAt: 1,
+                donationTitle: "$donationDetails.title",
+                restaurantName: "$donationDetails.restaurantName",
+                donationImage: "$donationDetails.image",
+              },
+            },
+            { $sort: { createdAt: -1 } },
+          ])
+          .toArray();
+
+        res.send(reviews);
+      } catch (error) {
+        console.error("Error fetching user reviews:", error);
+        res.status(500).send({ message: "Failed to fetch user reviews" });
+      }
+    });
+
+    // DELETE: Delete a review
+    app.delete("/reviews/:id", async (req, res) => {
+      try {
+        const { id } = req.params;
+        const { userEmail } = req.body;
+
+        const result = await reviewsCollection.deleteOne({
+          _id: new ObjectId(id),
+          reviewerEmail: userEmail,
+        });
+
+        if (result.deletedCount === 0) {
+          return res
+            .status(404)
+            .send({ message: "Review not found or unauthorized" });
+        }
+
+        res.send({ message: "Review deleted successfully" });
+      } catch (error) {
+        console.error("Error deleting review:", error);
+        res.status(500).send({ message: "Failed to delete review" });
+      }
+    });
+
+    // ===========================================================================================================User Review related code End ==========================>>
+    // ===========================================================================================================User Review related code End ==========================>>
+
     //==============================================================================Deepseek code============================================>>
 
     console.log(
