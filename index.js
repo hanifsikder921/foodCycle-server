@@ -1,7 +1,7 @@
 require("dotenv").config();
 const express = require("express");
 const cors = require("cors");
-const { MongoClient, ServerApiVersion } = require("mongodb");
+const { MongoClient, ServerApiVersion, ObjectId } = require("mongodb");
 
 const app = express();
 const port = process.env.PORT || 5000;
@@ -154,7 +154,12 @@ async function run() {
         query.restaurantEmail = email;
       }
       if (status) {
-        query.status = status;
+        // Check if status is an array (multiple values passed)
+        if (Array.isArray(status)) {
+          query.status = { $in: status };
+        } else {
+          query.status = status;
+        }
       }
 
       try {
@@ -173,6 +178,300 @@ async function run() {
       });
       res.send(result);
     });
+
+    // PUT: Update a donation
+    app.put("/donations/:id", async (req, res) => {
+      try {
+        const id = req.params.id;
+        const donationData = req.body;
+
+        console.log("Updating Donation ID:", id);
+        console.log("New Donation Data:", donationData);
+
+        const result = await donationCollection.updateOne(
+          { _id: new ObjectId(id) },
+          { $set: donationData }
+        );
+
+        if (result.modifiedCount === 0) {
+          return res.status(200).send({
+            message: "No changes made or document not found.",
+            matchedCount: result.matchedCount,
+            modifiedCount: result.modifiedCount,
+          });
+        }
+
+        res.send(result);
+      } catch (error) {
+        console.error("Error updating donation:", error);
+        res.status(500).send({ message: "Failed to update donation" });
+      }
+    });
+
+    // GET: Get single donation by ID
+    app.get("/donations/:id", async (req, res) => {
+      try {
+        const id = req.params.id;
+        const result = await donationCollection.findOne({
+          _id: new ObjectId(id),
+        });
+
+        if (!result) {
+          return res.status(404).send({ message: "Donation not found" });
+        }
+
+        res.send(result);
+      } catch (error) {
+        console.error("Error fetching donation:", error);
+        res.status(500).send({ message: "Failed to get donation" });
+      }
+    });
+
+    // ===================================================================================================================Admin Role Start
+
+    // PATCH: Verify donation
+    app.patch("/donations/verify/:id", async (req, res) => {
+      const id = req.params.id;
+      const result = await donationCollection.updateOne(
+        { _id: new ObjectId(id) },
+        { $set: { status: "Verified" } }
+      );
+      res.send(result);
+    });
+
+    // PATCH: Reject donation
+    app.patch("/donations/reject/:id", async (req, res) => {
+      const id = req.params.id;
+      const result = await donationCollection.updateOne(
+        { _id: new ObjectId(id) },
+        { $set: { status: "Rejected" } }
+      );
+      res.send(result);
+    });
+
+    // ===================================================================================================================Admin Role end
+
+    //==============================================================================Deepseek code============================================>>
+    // POST: Create a donation request
+    app.post("/donationRequests", async (req, res) => {
+      try {
+        const requestData = req.body;
+        requestData.createdAt = new Date();
+        requestData.updatedAt = new Date();
+
+        // Check if donation exists
+        const donation = await donationCollection.findOne({
+          _id: new ObjectId(requestData.donationId),
+        });
+
+        if (!donation) {
+          return res.status(404).send({ message: "Donation not found" });
+        }
+
+        // Check if donation is available
+        if (donation.status !== "Verified") {
+          return res
+            .status(400)
+            .send({ message: "Donation is not available for request" });
+        }
+
+        // Check for existing request from same charity
+        const existingRequest = await donationRequestsCollection.findOne({
+          donationId: requestData.donationId,
+          charityEmail: requestData.charityEmail,
+        });
+
+        if (existingRequest) {
+          return res
+            .status(400)
+            .send({ message: "You have already requested this donation" });
+        }
+
+        const result = await donationRequestsCollection.insertOne(requestData);
+
+        // Update donation status to Requested
+        await donationCollection.updateOne(
+          { _id: new ObjectId(requestData.donationId) },
+          { $set: { status: "Requested" } }
+        );
+
+        res.send(result);
+      } catch (error) {
+        console.error("Error creating donation request:", error);
+        res.status(500).send({ message: "Failed to create donation request" });
+      }
+    });
+
+    // POST: Create a review
+    app.post("/reviews", async (req, res) => {
+      try {
+        const reviewData = req.body;
+        reviewData.createdAt = new Date();
+
+        // Check if donation exists
+        const donationExists = await donationCollection.findOne({
+          _id: new ObjectId(reviewData.donationId),
+        });
+
+        if (!donationExists) {
+          return res.status(404).send({ message: "Donation not found" });
+        }
+
+        // Check if user has already reviewed this donation
+        const existingReview = await reviewsCollection.findOne({
+          donationId: reviewData.donationId,
+          reviewerEmail: reviewData.reviewerEmail,
+        });
+
+        if (existingReview) {
+          return res
+            .status(400)
+            .send({ message: "You have already reviewed this donation" });
+        }
+
+        // Validate rating
+        if (reviewData.rating < 1 || reviewData.rating > 5) {
+          return res
+            .status(400)
+            .send({ message: "Rating must be between 1 and 5" });
+        }
+
+        const result = await reviewsCollection.insertOne(reviewData);
+        res.send(result);
+      } catch (error) {
+        console.error("Error creating review:", error);
+        res.status(500).send({ message: "Failed to create review" });
+      }
+    });
+
+    // GET: Get reviews for a donation
+    app.get("/reviews/:donationId", async (req, res) => {
+      try {
+        const donationId = req.params.donationId;
+        const reviews = await reviewsCollection
+          .find({
+            donationId: donationId,
+          })
+          .sort({ createdAt: -1 })
+          .toArray();
+        res.send(reviews);
+      } catch (error) {
+        console.error("Error fetching reviews:", error);
+        res.status(500).send({ message: "Failed to fetch reviews" });
+      }
+    });
+
+    // ===========================================================================================================favorite related code start ======================>>
+    // ===========================================================================================================favorite related code start ======================>>
+   
+
+    app.post("/favorites", async (req, res) => {
+      try {
+        const { donationId, userEmail } = req.body;
+
+        const objectDonationId = new ObjectId(donationId);
+
+        // Check if the donation is already in favorites
+        const existingFavorite = await favoritesCollection.findOne({
+          donationId: objectDonationId,
+          userEmail,
+        });
+
+        if (existingFavorite) {
+          return res
+            .status(400)
+            .send({ message: "Donation already in favorites" });
+        }
+
+        const result = await favoritesCollection.insertOne({
+          donationId: objectDonationId,
+          userEmail,
+          createdAt: new Date(),
+        });
+
+        res.send(result);
+      } catch (error) {
+        console.error("Error adding to favorites:", error);
+        res.status(500).send({ message: "Failed to add to favorites" });
+      }
+    });
+
+    // DELETE: Remove a donation from favorites
+    app.delete("/favorites/:id", async (req, res) => {
+      try {
+        const { id } = req.params;
+        const { userEmail } = req.body;
+
+        const result = await favoritesCollection.deleteOne({
+          _id: new ObjectId(id),
+          userEmail,
+        });
+
+        if (result.deletedCount === 0) {
+          return res.status(404).send({ message: "Favorite not found" });
+        }
+
+        res.send({ message: "Favorite removed successfully" });
+      } catch (error) {
+        console.error("Error removing from favorites:", error);
+        res.status(500).send({ message: "Failed to remove from favorites" });
+      }
+    });
+
+    
+    // GET: All favorites with donation details for a specific user
+    app.get("/favorites", async (req, res) => {
+      try {
+        const { userEmail } = req.query;
+
+        if (!userEmail) {
+          return res.status(400).send({ message: "User email is required" });
+        }
+
+        const favorites = await favoritesCollection
+          .aggregate([
+            { $match: { userEmail } },
+            {
+              $lookup: {
+                from: "donations",
+                localField: "donationId",
+                foreignField: "_id",
+                as: "donationDetails",
+              },
+            },
+            { $unwind: "$donationDetails" },
+            {
+              $project: {
+                _id: 1,
+                donationId: 1,
+                userEmail: 1,
+                createdAt: 1,
+                title: "$donationDetails.title",
+                image: "$donationDetails.image",
+                status: "$donationDetails.status",
+                quantity: "$donationDetails.quantity",
+                restaurantName: "$donationDetails.restaurantName",
+                location: "$donationDetails.location",
+                foodType: "$donationDetails.foodType",
+                pickupDate: "$donationDetails.pickupDate",
+                pickupTime: "$donationDetails.pickupTime",
+              },
+            },
+          ])
+          .toArray();
+
+        res.send(favorites);
+      } catch (error) {
+        console.error("Error fetching favorites:", error);
+        res.status(500).send({ message: "Failed to fetch favorites" });
+      }
+    });
+
+     // ===========================================================================================================favorite related code End ========================>>
+     // ===========================================================================================================favorite related code End ========================>>
+
+     
+    //==============================================================================Deepseek code============================================>>
 
     console.log(
       "Pinged your deployment. You successfully connected to MongoDB!"
