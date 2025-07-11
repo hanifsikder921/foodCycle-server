@@ -82,6 +82,32 @@ async function run() {
       }
     });
 
+    // GET all users
+    app.get("/users", async (req, res) => {
+      const users = await usersCollection.find().toArray();
+      res.send(users);
+    });
+
+    // PATCH user role
+    app.patch("/users/role/:id", async (req, res) => {
+      const id = req.params.id;
+      const { role } = req.body;
+      const result = await usersCollection.updateOne(
+        { _id: new ObjectId(id) },
+        { $set: { role } }
+      );
+      res.send(result);
+    });
+
+    // DELETE user
+    app.delete("/users/:id", async (req, res) => {
+      const id = req.params.id;
+      const result = await usersCollection.deleteOne({ _id: new ObjectId(id) });
+      res.send(result);
+    });
+
+    // ========================================================================================================user mange end======================
+
     // POST: Add a new donation
     app.post("/donations", async (req, res) => {
       try {
@@ -253,12 +279,31 @@ async function run() {
     // ===================================================================================================================Admin Role end
 
     //==============================================================================Deepseek code============================================>>
+    // GET: Check if a charity has already requested a donation
+    // Server-side endpoint to check if user has already requested
+    app.get("/donationRequests/check/:donationId/:email", async (req, res) => {
+      try {
+        const { donationId, email } = req.params;
+
+        const existingRequest = await donationRequestsCollection.findOne({
+          donationId,
+          charityEmail: email,
+        });
+
+        res.send({ hasRequested: !!existingRequest });
+      } catch (error) {
+        console.error("Error checking donation request:", error);
+        res.status(500).send({ message: "Failed to check request status" });
+      }
+    });
+
     // POST: Create a donation request
     app.post("/donationRequests", async (req, res) => {
       try {
         const requestData = req.body;
         requestData.createdAt = new Date();
         requestData.updatedAt = new Date();
+        requestData.status = "Pending"; // Add default status
 
         // Check if donation exists
         const donation = await donationCollection.findOne({
@@ -270,36 +315,50 @@ async function run() {
         }
 
         // Check if donation is available
-        if (donation.status !== "Verified") {
+        // if (donation.status !== "Verified") {
+        //   return res
+        //     .status(400)
+        //     .send({ message: "Donation is not available for request" });
+        // }
+
+        // Check if this charity has already requested this donation
+        const existingRequestFromSameCharity =
+          await donationRequestsCollection.findOne({
+            donationId: requestData.donationId,
+            charityEmail: requestData.charityEmail,
+          });
+
+        if (existingRequestFromSameCharity) {
           return res
             .status(400)
-            .send({ message: "Donation is not available for request" });
+            .send({
+              message: "Your organization has already requested this donation",
+            });
         }
 
-        // Check for existing request from same charity
-        const existingRequest = await donationRequestsCollection.findOne({
-          donationId: requestData.donationId,
-          charityEmail: requestData.charityEmail,
-        });
-
-        if (existingRequest) {
-          return res
-            .status(400)
-            .send({ message: "You have already requested this donation" });
-        }
-
+        // Insert the new request
         const result = await donationRequestsCollection.insertOne(requestData);
 
-        // Update donation status to Requested
+        // Update donation status to Requested (only if it's still Verified)
         await donationCollection.updateOne(
-          { _id: new ObjectId(requestData.donationId) },
+          {
+            _id: new ObjectId(requestData.donationId),
+            status: "Verified", // Only update if still Verified
+          },
           { $set: { status: "Requested" } }
         );
 
-        res.send(result);
+        res.send({
+          success: true,
+          insertedId: result.insertedId,
+          message: "Donation request submitted successfully",
+        });
       } catch (error) {
         console.error("Error creating donation request:", error);
-        res.status(500).send({ message: "Failed to create donation request" });
+        res.status(500).send({
+          success: false,
+          message: "Failed to create donation request",
+        });
       }
     });
 
@@ -655,6 +714,23 @@ async function run() {
         res
           .status(500)
           .send({ message: "Failed to fetch charity requests by email" });
+      }
+    });
+
+    // PATCH: Update charity request status
+    app.patch("/charity-requests/:id", async (req, res) => {
+      const id = req.params.id;
+      const { status } = req.body;
+      console.log(status);
+
+      try {
+        const result = await charityRequestCollection.updateOne(
+          { _id: new ObjectId(id) },
+          { $set: { status } }
+        );
+        res.send(result);
+      } catch (error) {
+        res.status(500).send({ message: "Failed to update status" });
       }
     });
 
