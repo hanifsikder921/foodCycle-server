@@ -140,42 +140,43 @@ async function run() {
     });
 
     // // PATCH: Update request status and reject others if accepted
-    app.patch("/requests/:id", async (req, res) => {
-      const id = req.params.id;
-      const { status, donationId } = req.body;
+    // app.patch("/requests/:id", async (req, res) => {
+    //   const id = req.params.id;
+    //   const { status, donationId } = req.body;
 
-      if (!status || !donationId) {
-        return res
-          .status(400)
-          .send({ message: "Status and Donation ID required" });
-      }
+    //   if (!status || !donationId) {
+    //     return res
+    //       .status(400)
+    //       .send({ message: "Status and Donation ID required" });
+    //   }
 
-      const objectId = new ObjectId(id);
+    //   const objectId = new ObjectId(id);
 
-      // Update current request
-      const updateRes = await charityRequestCollection.updateOne(
-        { _id: objectId },
-        { $set: { status } }
-      );
+    //   // Update current request
+    //   const updateRes = await charityRequestCollection.updateOne(
+    //     { _id: objectId },
+    //     { $set: { status } }
+    //   );
 
-      // If accepted, reject all other requests for same donation
-      if (status === "Accepted") {
-        await charityRequestCollection.updateMany(
-          {
-            donationId: donationId,
-            _id: { $ne: objectId }, // Exclude this request
-          },
-          {
-            $set: { status: "Rejected" },
-          }
-        );
-      }
+    //   // If accepted, reject all other requests for same donation
+    //   if (status === "Accepted") {
+    //     await charityRequestCollection.updateMany(
+    //       {
+    //         donationId: donationId,
+    //         _id: { $ne: objectId }, // Exclude this request
+    //       },
+    //       {
+    //         $set: { status: "Rejected" },
+    //       }
+    //     );
+    //   }
 
-      res.send(updateRes);
-    });
+    //   res.send(updateRes);
+    // });
 
     // Restaurent Owner  get His own post
     // GET /donations?email=...&status=...
+
     app.get("/donations", async (req, res) => {
       const { email, status } = req.query;
 
@@ -254,6 +255,22 @@ async function run() {
       }
     });
 
+    // PATCH: Mark donation as Picked Up
+    app.patch("/donations/mark-picked-up/:id", async (req, res) => {
+      try {
+        const id = req.params.id;
+        const result = await donationCollection.updateOne(
+          { _id: new ObjectId(id) },
+          { $set: { status: "Picked Up" } }
+        );
+
+        res.send({ success: result.modifiedCount > 0 });
+      } catch (error) {
+        console.error("Failed to mark donation as Picked Up:", error);
+        res.status(500).send({ message: "Internal Server Error" });
+      }
+    });
+
     // ===================================================================================================================Admin Role Start
 
     // PATCH: Verify donation
@@ -322,11 +339,9 @@ async function run() {
           });
 
         if (existingRequestFromSameCharity) {
-          return res
-            .status(400)
-            .send({
-              message: "Your organization has already requested this donation",
-            });
+          return res.status(400).send({
+            message: "Your organization has already requested this donation",
+          });
         }
 
         // Insert the new request
@@ -354,6 +369,128 @@ async function run() {
         });
       }
     });
+
+    // FIXED GET: Get all or filtered donation requests
+    app.get("/donationRequests", async (req, res) => {
+      const email = req.query.email;
+
+      const query = {};
+      if (email) {
+        query.charityEmail = email;
+      }
+
+      try {
+        const result = await donationRequestsCollection
+          .find(query)
+          .sort({ createdAt: -1 })
+          .toArray();
+        res.send(result);
+      } catch (error) {
+        console.error("Error fetching donation requests:", error);
+        res.status(500).send({ message: "Failed to fetch requests" });
+      }
+    });
+
+    // GET: Get all donation requests made to this restaurant
+    app.get("/restaurant/donation-requests", async (req, res) => {
+      const email = req.query.email;
+
+      if (!email) {
+        return res
+          .status(400)
+          .send({ message: "Restaurant email is required" });
+      }
+
+      try {
+        const requests = await donationRequestsCollection
+          .find({ restaurantEmail: email })
+          .sort({ createdAt: -1 })
+          .toArray();
+
+        res.send(requests);
+      } catch (error) {
+        console.error("Error fetching donation requests:", error);
+        res.status(500).send({ message: "Failed to fetch donation requests" });
+      }
+    });
+
+    // DELETE donation request
+    app.delete("/donationRequests/:id", async (req, res) => {
+      const id = req.params.id;
+      const result = await donationRequestsCollection.deleteOne({
+        _id: new ObjectId(id),
+      });
+      res.send(result);
+    });
+
+    //===================================resturant code====================
+    //===================================resturant code====================
+
+    // PATCH: Accept or Reject donation request
+    app.patch("/requests/:id", async (req, res) => {
+      const id = req.params.id;
+      const { status, donationId } = req.body;
+
+      if (!status || !donationId) {
+        return res
+          .status(400)
+          .send({ message: "Status and Donation ID required" });
+      }
+
+      const objectId = new ObjectId(id);
+
+      try {
+        if (status === "Accepted") {
+          // 1. Accept selected request
+          const acceptResult = await donationRequestsCollection.updateOne(
+            { _id: objectId },
+            { $set: { status: "Accepted", updatedAt: new Date() } }
+          );
+
+          // 2. Reject other requests of same donation
+          await donationRequestsCollection.updateMany(
+            {
+              donationId: donationId, // ✅ this is a string, no need ObjectId()
+              _id: { $ne: objectId },
+            },
+            {
+              $set: { status: "Rejected", updatedAt: new Date() },
+            }
+          );
+
+          // 3. Optionally update donation's status
+          await donationCollection.updateOne(
+            { _id: new ObjectId(donationId) },
+            { $set: { status: "Accepted" } }
+          );
+
+          return res.send({
+            success: true,
+            message: "Request accepted and others rejected.",
+            acceptResult,
+          });
+        } else if (status === "Rejected") {
+          // Delete the rejected request
+          const deleteResult = await donationRequestsCollection.deleteOne({
+            _id: objectId,
+          });
+
+          return res.send({
+            success: true,
+            message: "Request rejected and deleted.",
+            deleteResult,
+          });
+        } else {
+          return res.status(400).send({ message: "Invalid status value" });
+        }
+      } catch (error) {
+        console.error("Error processing request:", error);
+        res.status(500).send({ message: "Internal Server Error" });
+      }
+    });
+
+    //===================================resturant code====================
+    //===================================resturant code====================
 
     // ===========================================================================================================favorite related code start ======================>>
     // ===========================================================================================================favorite related code start ======================>>
