@@ -255,8 +255,6 @@ async function run() {
       }
     });
 
-   
-
     app.patch("/donations/mark-picked-up/:id", async (req, res) => {
       const id = req.params.id;
       const { status, receiverCharity } = req.body;
@@ -294,7 +292,6 @@ async function run() {
         res.status(500).send({ message: "Pickup failed" });
       }
     });
-
 
     // ===================================================================================================================Admin Role Start
 
@@ -416,28 +413,27 @@ async function run() {
     //   }
     // });
     app.get("/donationRequests", async (req, res) => {
-  const { email, status } = req.query;
+      const { email, status } = req.query;
 
-  const query = {};
-  if (email) {
-    query.charityEmail = email;
-  }
-  if (status) {
-    query.status = status;
-  }
+      const query = {};
+      if (email) {
+        query.charityEmail = email;
+      }
+      if (status) {
+        query.status = status;
+      }
 
-  try {
-    const result = await donationRequestsCollection
-      .find(query)
-      .sort({ createdAt: -1 })
-      .toArray();
-    res.send(result);
-  } catch (error) {
-    console.error("Error fetching donation requests:", error);
-    res.status(500).send({ message: "Failed to fetch requests" });
-  }
-});
-
+      try {
+        const result = await donationRequestsCollection
+          .find(query)
+          .sort({ createdAt: -1 })
+          .toArray();
+        res.send(result);
+      } catch (error) {
+        console.error("Error fetching donation requests:", error);
+        res.status(500).send({ message: "Failed to fetch requests" });
+      }
+    });
 
     // GET: Get all donation requests made to this restaurant
     app.get("/restaurant/donation-requests", async (req, res) => {
