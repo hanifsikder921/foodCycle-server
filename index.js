@@ -255,21 +255,46 @@ async function run() {
       }
     });
 
-    // PATCH: Mark donation as Picked Up
+   
+
     app.patch("/donations/mark-picked-up/:id", async (req, res) => {
+      const id = req.params.id;
+      const { status, receiverCharity } = req.body;
+
       try {
-        const id = req.params.id;
-        const result = await donationCollection.updateOne(
+        // 1. Update donation status and receiverCharity
+        const updateResult = await donationCollection.updateOne(
           { _id: new ObjectId(id) },
+          {
+            $set: {
+              status: status || "Picked Up",
+              receiverCharity: receiverCharity,
+            },
+          }
+        );
+
+        if (updateResult.modifiedCount === 0) {
+          return res
+            .status(404)
+            .send({ message: "Donation not found or already updated" });
+        }
+
+        // 2. Update status of donationRequest instead of deleting
+        await donationRequestsCollection.updateMany(
+          { donationId: id },
           { $set: { status: "Picked Up" } }
         );
 
-        res.send({ success: result.modifiedCount > 0 });
+        res.send({
+          message: "Donation marked as Picked Up",
+          updateResult,
+        });
       } catch (error) {
-        console.error("Failed to mark donation as Picked Up:", error);
-        res.status(500).send({ message: "Internal Server Error" });
+        console.error("Pickup error:", error);
+        res.status(500).send({ message: "Pickup failed" });
       }
     });
+
 
     // ===================================================================================================================Admin Role Start
 
@@ -371,25 +396,48 @@ async function run() {
     });
 
     // FIXED GET: Get all or filtered donation requests
+    // app.get("/donationRequests", async (req, res) => {
+    //   const email = req.query.email;
+
+    //   const query = {};
+    //   if (email) {
+    //     query.charityEmail = email;
+    //   }
+
+    //   try {
+    //     const result = await donationRequestsCollection
+    //       .find(query)
+    //       .sort({ createdAt: -1 })
+    //       .toArray();
+    //     res.send(result);
+    //   } catch (error) {
+    //     console.error("Error fetching donation requests:", error);
+    //     res.status(500).send({ message: "Failed to fetch requests" });
+    //   }
+    // });
     app.get("/donationRequests", async (req, res) => {
-      const email = req.query.email;
+  const { email, status } = req.query;
 
-      const query = {};
-      if (email) {
-        query.charityEmail = email;
-      }
+  const query = {};
+  if (email) {
+    query.charityEmail = email;
+  }
+  if (status) {
+    query.status = status;
+  }
 
-      try {
-        const result = await donationRequestsCollection
-          .find(query)
-          .sort({ createdAt: -1 })
-          .toArray();
-        res.send(result);
-      } catch (error) {
-        console.error("Error fetching donation requests:", error);
-        res.status(500).send({ message: "Failed to fetch requests" });
-      }
-    });
+  try {
+    const result = await donationRequestsCollection
+      .find(query)
+      .sort({ createdAt: -1 })
+      .toArray();
+    res.send(result);
+  } catch (error) {
+    console.error("Error fetching donation requests:", error);
+    res.status(500).send({ message: "Failed to fetch requests" });
+  }
+});
+
 
     // GET: Get all donation requests made to this restaurant
     app.get("/restaurant/donation-requests", async (req, res) => {
