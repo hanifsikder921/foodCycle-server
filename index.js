@@ -314,13 +314,6 @@ async function run() {
           return res.status(404).send({ message: "Donation not found" });
         }
 
-        // Check if donation is available
-        // if (donation.status !== "Verified") {
-        //   return res
-        //     .status(400)
-        //     .send({ message: "Donation is not available for request" });
-        // }
-
         // Check if this charity has already requested this donation
         const existingRequestFromSameCharity =
           await donationRequestsCollection.findOne({
@@ -418,7 +411,7 @@ async function run() {
       }
     });
 
-    // GET: All favorites with donation details for a specific user
+    // GET: All favorites with donation details for a specific use
     app.get("/favorites", async (req, res) => {
       try {
         const { userEmail } = req.query;
