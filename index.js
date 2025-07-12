@@ -107,6 +107,103 @@ async function run() {
       res.send(result);
     });
 
+    // =========================================================================================================All Aggregate Function here=====================>>
+    // =========================================================================================================All Aggregate Function here=====================>>
+
+    // Route: GET /user-stats
+    app.get("/user-stats", async (req, res) => {
+      try {
+        const result = await usersCollection
+          .aggregate([
+            {
+              $group: {
+                _id: "$role",
+                count: { $sum: 1 },
+              },
+            },
+          ])
+          .toArray();
+
+        // Format the result
+        const formatted = {
+          user: 0,
+          admin: 0,
+          restaurant: 0,
+          charity: 0,
+        };
+
+        result.forEach((r) => {
+          formatted[r._id] = r.count;
+        });
+
+        res.send(formatted);
+      } catch (error) {
+        console.error("Failed to fetch user stats:", error);
+        res.status(500).send({ message: "Server error", error });
+      }
+    });
+
+    // GET /charity-request-stats
+    app.get("/charity-request-stats", async (req, res) => {
+      try {
+        const pending = await charityRequestCollection.countDocuments({
+          status: "pending",
+        });
+        const Approved = await charityRequestCollection.countDocuments({
+          status: "Approved",
+        });
+        const rejected = await charityRequestCollection.countDocuments({
+          status: "Rejected",
+        });
+
+        res.send({
+          pending,
+          Approved,
+          rejected,
+          total: pending + Approved + rejected,
+        });
+      } catch (err) {
+        res.status(500).send({ error: "Something went wrong." });
+      }
+    });
+
+    // Get All Donation Status
+    app.get("/donation-stats", async (req, res) => {
+      try {
+        const pending = await donationCollection.countDocuments({
+          status: "pending",
+        });
+        const verified = await donationCollection.countDocuments({
+          status: "Verified",
+        });
+        const pickedUp = await donationCollection.countDocuments({
+          status: "Picked Up",
+        });
+        const rejected = await donationCollection.countDocuments({
+          status: "Rejected",
+        });
+        const Requested = await donationCollection.countDocuments({
+          status: "Requested",
+        });
+
+        const total = pending + verified + pickedUp + rejected+Requested;
+
+        res.send({
+          total,
+          pending,
+          verified,
+          pickedUp,
+          rejected,
+          Requested
+        });
+      } catch (err) {
+        res.status(500).send({ error: "Something went wrong" });
+      }
+    });
+
+    // =========================================================================================================All Aggregate Function here=====================>>
+    // =========================================================================================================All Aggregate Function here=====================>>
+
     // ========================================================================================================user mange end======================
 
     // POST: Add a new donation
