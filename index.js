@@ -45,7 +45,8 @@ async function run() {
     const paymentsCollection = db.collection("payments");
     const favoritesCollection = db.collection("favorites");
     const reviewsCollection = db.collection("reviews");
-    const reportsCollection = db.collection("reports"); // Optional
+    const reportsCollection = db.collection("reports");
+
     // Post User in Database
     app.post("/users", async (req, res) => {
       const email = req.body.email;
@@ -178,9 +179,12 @@ async function run() {
     // GET /donations?email=...&status=...
 
     app.get("/donations", async (req, res) => {
-      const { email, status } = req.query;
+      const { email, status, isFeatured } = req.query;
 
       const query = {};
+      if (isFeatured === "true") {
+        query.isFeatured = true;
+      }
       if (email) {
         query.restaurantEmail = email;
       }
@@ -313,6 +317,33 @@ async function run() {
         { $set: { status: "Rejected" } }
       );
       res.send(result);
+    });
+
+    // PATCH: Toggle feature status
+    app.patch("/donations/feature/:id", async (req, res) => {
+      const id = req.params.id;
+
+      try {
+        const donation = await donationCollection.findOne({
+          _id: new ObjectId(id),
+        });
+
+        if (!donation) {
+          return res.status(404).send({ message: "Donation not found" });
+        }
+
+        const newStatus = !donation.isFeatured;
+
+        const result = await donationCollection.updateOne(
+          { _id: new ObjectId(id) },
+          { $set: { isFeatured: newStatus } }
+        );
+
+        res.send({ success: true, newStatus });
+      } catch (error) {
+        console.error("Error toggling feature:", error);
+        res.status(500).send({ message: "Internal Server Error" });
+      }
     });
 
     // ===================================================================================================================Admin Role end
