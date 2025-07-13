@@ -186,7 +186,7 @@ async function run() {
           status: "Requested",
         });
 
-        const total = pending + verified + pickedUp + rejected+Requested;
+        const total = pending + verified + pickedUp + rejected + Requested;
 
         res.send({
           total,
@@ -194,7 +194,7 @@ async function run() {
           verified,
           pickedUp,
           rejected,
-          Requested
+          Requested,
         });
       } catch (err) {
         res.status(500).send({ error: "Something went wrong" });
@@ -599,6 +599,69 @@ async function run() {
     //===================================resturant code====================
 
     // PATCH: Accept or Reject donation request
+    // app.patch("/requests/:id", async (req, res) => {
+    //   const id = req.params.id;
+    //   const { status, donationId } = req.body;
+
+    //   if (!status || !donationId) {
+    //     return res
+    //       .status(400)
+    //       .send({ message: "Status and Donation ID required" });
+    //   }
+
+    //   const objectId = new ObjectId(id);
+
+    //   try {
+    //     if (status === "Accepted") {
+    //       // 1. Accept selected request
+    //       const acceptResult = await donationRequestsCollection.updateOne(
+    //         { _id: objectId },
+    //         { $set: { status: "Accepted", updatedAt: new Date() } }
+    //       );
+
+    //       // 2. Reject other requests of same donation
+    //       await donationRequestsCollection.updateMany(
+    //         {
+    //           donationId: donationId, // ✅ this is a string, no need ObjectId()
+    //           _id: { $ne: objectId },
+    //         },
+    //         {
+    //           $set: { status: "Rejected", updatedAt: new Date() },
+    //         }
+    //       );
+
+    //       // 3. Optionally update donation's status
+    //       await donationCollection.updateOne(
+    //         { _id: new ObjectId(donationId) },
+    //         { $set: { status: "Accepted" } }
+    //       );
+
+    //       return res.send({
+    //         success: true,
+    //         message: "Request accepted and others rejected.",
+    //         acceptResult,
+    //       });
+    //     } else if (status === "Rejected") {
+    //       // Delete the rejected request
+    //       const deleteResult = await donationRequestsCollection.deleteOne({
+    //         _id: objectId,
+    //       });
+
+    //       return res.send({
+    //         success: true,
+    //         message: "Request rejected and deleted.",
+    //         deleteResult,
+    //       });
+    //     } else {
+    //       return res.status(400).send({ message: "Invalid status value" });
+    //     }
+    //   } catch (error) {
+    //     console.error("Error processing request:", error);
+    //     res.status(500).send({ message: "Internal Server Error" });
+    //   }
+    // });
+
+    // PATCH: Accept or Reject donation request
     app.patch("/requests/:id", async (req, res) => {
       const id = req.params.id;
       const { status, donationId } = req.body;
@@ -622,7 +685,7 @@ async function run() {
           // 2. Reject other requests of same donation
           await donationRequestsCollection.updateMany(
             {
-              donationId: donationId, // ✅ this is a string, no need ObjectId()
+              donationId: donationId,
               _id: { $ne: objectId },
             },
             {
@@ -630,7 +693,7 @@ async function run() {
             }
           );
 
-          // 3. Optionally update donation's status
+          // 3. Update donation status (optional)
           await donationCollection.updateOne(
             { _id: new ObjectId(donationId) },
             { $set: { status: "Accepted" } }
@@ -641,16 +704,19 @@ async function run() {
             message: "Request accepted and others rejected.",
             acceptResult,
           });
-        } else if (status === "Rejected") {
-          // Delete the rejected request
-          const deleteResult = await donationRequestsCollection.deleteOne({
-            _id: objectId,
-          });
+        }
+
+        // ✅ Updated Rejection Logic
+        else if (status === "Rejected") {
+          const rejectResult = await donationRequestsCollection.updateOne(
+            { _id: objectId },
+            { $set: { status: "Rejected", updatedAt: new Date() } }
+          );
 
           return res.send({
             success: true,
-            message: "Request rejected and deleted.",
-            deleteResult,
+            message: "Request rejected (but kept in DB).",
+            rejectResult,
           });
         } else {
           return res.status(400).send({ message: "Invalid status value" });
