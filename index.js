@@ -185,8 +185,13 @@ async function run() {
         const Requested = await donationCollection.countDocuments({
           status: "Requested",
         });
+        const Accepted = await donationCollection.countDocuments({
+          status: "Accepted",
+        });
+        
 
-        const total = pending + verified + pickedUp + rejected + Requested;
+        const total =
+          pending + verified + pickedUp + rejected + Requested + Accepted;
 
         res.send({
           total,
@@ -195,6 +200,8 @@ async function run() {
           pickedUp,
           rejected,
           Requested,
+          Accepted,
+         
         });
       } catch (err) {
         res.status(500).send({ error: "Something went wrong" });
@@ -210,7 +217,7 @@ async function run() {
     app.post("/donations", async (req, res) => {
       try {
         const donation = req.body;
-        donation.status = "Pending"; // Ensure default status
+        donation.status = "pending"; // Ensure default status
         donation.createdAt = new Date(); // Optional timestamp
         const result = await donationCollection.insertOne(donation);
         res.send(result);
@@ -470,7 +477,7 @@ async function run() {
         const requestData = req.body;
         requestData.createdAt = new Date();
         requestData.updatedAt = new Date();
-        requestData.status = "Pending"; // Add default status
+        requestData.status = "pending"; // Add default status
 
         // Check if donation exists
         const donation = await donationCollection.findOne({
