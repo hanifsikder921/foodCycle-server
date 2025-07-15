@@ -45,7 +45,7 @@ const client = new MongoClient(uri, {
 async function run() {
   try {
     // Connect the client to the server (optional starting in v4.7)
-    await client.connect();
+    // await client.connect();
 
     const db = client.db("FoodCycle");
     const usersCollection = db.collection("users");
@@ -83,6 +83,16 @@ async function run() {
       const query = { email };
       const user = await usersCollection.findOne(query);
       if (!user || user.role !== "admin") {
+        return res.status(403).send({ message: "forbidden access" });
+      }
+      next();
+    };
+    // Admin Verify
+    const verifyRestaurent = async (req, res, next) => {
+      const email = req.decoded.email;
+      const query = { email };
+      const user = await usersCollection.findOne(query);
+      if (!user || user.role !== "restaurant") {
         return res.status(403).send({ message: "forbidden access" });
       }
       next();
@@ -257,6 +267,51 @@ async function run() {
       }
     });
 
+    // Get request status summary for a restaurant
+    app.get("/restaurant/request-stats",verifyFBToken, verifyRestaurent, async (req, res) => {
+      const email = req.query.email;
+      if (!email) {
+        return res
+          .status(400)
+          .send({ message: "Restaurant email is required" });
+      }
+
+      try {
+        const pipeline = [
+          { $match: { restaurantEmail: email } },
+          {
+            $group: {
+              _id: "$status",
+              count: { $sum: 1 },
+            },
+          },
+        ];
+
+        const result = await donationRequestsCollection
+          .aggregate(pipeline)
+          .toArray();
+
+        // Initialize stats object
+        const stats = {
+          total: 0,
+          pending: 0,
+          Accepted: 0,
+          Rejected: 0,
+          "Picked Up": 0,
+        };
+
+        result.forEach((item) => {
+          stats[item._id] = item.count;
+          stats.total += item.count;
+        });
+
+        res.send(stats);
+      } catch (error) {
+        console.error("Error getting stats:", error);
+        res.status(500).send({ message: "Internal server error" });
+      }
+    });
+
     // =========================================================================================================All Aggregate Function here=====================>>
     // =========================================================================================================All Aggregate Function here=====================>>
 
@@ -366,7 +421,7 @@ async function run() {
     // Restaurent Owner  get His own post
     // GET /donations?email=...&status=...
 
-    app.get("/donations",verifyFBToken, async (req, res) => {
+    app.get("/donations", verifyFBToken, async (req, res) => {
       const { email, status, isFeatured } = req.query;
 
       const query = {};
@@ -1249,9 +1304,9 @@ async function run() {
 
     //==============================================================================Deepseek code============================================>>
 
-    console.log(
-      "Pinged your deployment. You successfully connected to MongoDB!"
-    );
+    // console.log(
+    //   "Pinged your deployment. You successfully connected to MongoDB!"
+    // );
 
     // You can add your routes and database logic here
   } finally {
@@ -1266,5 +1321,5 @@ app.get("/", (req, res) => {
 });
 
 app.listen(port, () => {
-  console.log(`FoodCycle Server is listening on port ${port}`);
+  // console.log(`FoodCycle Server is listening on port ${port}`);
 });
