@@ -77,7 +77,6 @@ async function run() {
       }
     };
 
-
     // Admin Verify
     const verifyAdmin = async (req, res, next) => {
       const email = req.decoded.email;
@@ -89,10 +88,8 @@ async function run() {
       next();
     };
 
- 
-
     // Post User in Database
-    app.post("/users",async (req, res) => {
+    app.post("/users", async (req, res) => {
       const email = req.body.email;
       const userExists = await usersCollection.findOne({ email });
       if (userExists) {
@@ -134,18 +131,23 @@ async function run() {
     });
 
     // PATCH user role
-    app.patch("/users/role/:id", verifyFBToken,verifyAdmin, async (req, res) => {
-      const id = req.params.id;
-      const { role } = req.body;
-      const result = await usersCollection.updateOne(
-        { _id: new ObjectId(id) },
-        { $set: { role } }
-      );
-      res.send(result);
-    });
+    app.patch(
+      "/users/role/:id",
+      verifyFBToken,
+      verifyAdmin,
+      async (req, res) => {
+        const id = req.params.id;
+        const { role } = req.body;
+        const result = await usersCollection.updateOne(
+          { _id: new ObjectId(id) },
+          { $set: { role } }
+        );
+        res.send(result);
+      }
+    );
 
     // DELETE user
-    app.delete("/users/:id",verifyFBToken, async (req, res) => {
+    app.delete("/users/:id", verifyFBToken, async (req, res) => {
       const id = req.params.id;
       const result = await usersCollection.deleteOne({ _id: new ObjectId(id) });
       res.send(result);
@@ -155,7 +157,7 @@ async function run() {
     // =========================================================================================================All Aggregate Function here=====================>>
 
     // Route: GET /user-stats
-    app.get("/user-stats", verifyFBToken,verifyAdmin, async (req, res) => {
+    app.get("/user-stats", verifyFBToken, verifyAdmin, async (req, res) => {
       try {
         const result = await usersCollection
           .aggregate([
@@ -188,31 +190,36 @@ async function run() {
     });
 
     // GET /charity-request-stats
-    app.get("/charity-request-stats", verifyFBToken,verifyAdmin, async (req, res) => {
-      try {
-        const pending = await charityRequestCollection.countDocuments({
-          status: "pending",
-        });
-        const Approved = await charityRequestCollection.countDocuments({
-          status: "Approved",
-        });
-        const rejected = await charityRequestCollection.countDocuments({
-          status: "Rejected",
-        });
+    app.get(
+      "/charity-request-stats",
+      verifyFBToken,
+      verifyAdmin,
+      async (req, res) => {
+        try {
+          const pending = await charityRequestCollection.countDocuments({
+            status: "pending",
+          });
+          const Approved = await charityRequestCollection.countDocuments({
+            status: "Approved",
+          });
+          const rejected = await charityRequestCollection.countDocuments({
+            status: "Rejected",
+          });
 
-        res.send({
-          pending,
-          Approved,
-          rejected,
-          total: pending + Approved + rejected,
-        });
-      } catch (err) {
-        res.status(500).send({ error: "Something went wrong." });
+          res.send({
+            pending,
+            Approved,
+            rejected,
+            total: pending + Approved + rejected,
+          });
+        } catch (err) {
+          res.status(500).send({ error: "Something went wrong." });
+        }
       }
-    });
+    );
 
     // Get All Donation Status
-    app.get("/donation-stats", verifyFBToken,verifyAdmin, async (req, res) => {
+    app.get("/donation-stats", verifyFBToken, verifyAdmin, async (req, res) => {
       try {
         const pending = await donationCollection.countDocuments({
           status: "pending",
@@ -256,7 +263,7 @@ async function run() {
     // ========================================================================================================user mange end======================
 
     // POST: Add a new donation
-    app.post("/donations",verifyFBToken, async (req, res) => {
+    app.post("/donations", verifyFBToken, async (req, res) => {
       try {
         const donation = req.body;
         donation.status = "pending"; // Ensure default status
@@ -270,7 +277,7 @@ async function run() {
     });
 
     // // GET: Get all requests for a specific restaurant===================================>> un used
-    app.get("/restaurant/requests",verifyFBToken, async (req, res) => {
+    app.get("/restaurant/requests", async (req, res) => {
       const email = req.query.email;
 
       if (!email) {
@@ -284,6 +291,41 @@ async function run() {
         .toArray();
 
       res.send(requests);
+    });
+
+    app.get("/latestRequest", async (req, res) => {
+      const { limit, sort, order } = req.query;
+
+      try {
+        const requests = await donationRequestsCollection
+          .find({})
+          .sort({ [sort]: order === "desc" ? -1 : 1 })
+          .limit(parseInt(limit) || 10)
+          .toArray();
+
+        res.send(requests);
+      } catch (error) {
+        console.error("Error fetching donation requests:", error);
+        res.status(500).send({ message: "Failed to fetch donation requests" });
+      }
+    });
+
+    // Add this to your server routes (before the run().catch() line)
+    app.get("/latesFeatured", async (req, res) => {
+      try {
+        const { limit = 4, sort = "createdAt", order = "desc" } = req.query;
+
+        const featuredDonations = await donationCollection
+          .find({ isFeatured: true }) // Only fetch featured donations
+          .sort({ [sort]: order === "desc" ? -1 : 1 })
+          .limit(parseInt(limit))
+          .toArray();
+
+        res.send(featuredDonations);
+      } catch (error) {
+        console.error("Error fetching featured donations:", error);
+        res.status(500).send({ message: "Failed to fetch featured donations" });
+      }
     });
 
     // // PATCH: Update request status and reject others if accepted
@@ -324,7 +366,7 @@ async function run() {
     // Restaurent Owner  get His own post
     // GET /donations?email=...&status=...
 
-    app.get("/donations", verifyFBToken, async (req, res) => {
+    app.get("/donations",verifyFBToken, async (req, res) => {
       const { email, status, isFeatured } = req.query;
 
       const query = {};
@@ -352,7 +394,7 @@ async function run() {
     });
 
     // DELETE: Delete a donation
-    app.delete("/donations/:id", verifyFBToken,async (req, res) => {
+    app.delete("/donations/:id", verifyFBToken, async (req, res) => {
       const id = req.params.id;
       const result = await donationCollection.deleteOne({
         _id: new ObjectId(id),
@@ -361,7 +403,7 @@ async function run() {
     });
 
     // PUT: Update a donation
-    app.put("/donations/:id",verifyFBToken, async (req, res) => {
+    app.put("/donations/:id", verifyFBToken, async (req, res) => {
       try {
         const id = req.params.id;
         const donationData = req.body;
@@ -387,7 +429,7 @@ async function run() {
     });
 
     // GET: Get single donation by ID
-    app.get("/donations/:id",verifyFBToken, async (req, res) => {
+    app.get("/donations/:id", async (req, res) => {
       try {
         const id = req.params.id;
         const result = await donationCollection.findOne({
@@ -405,48 +447,52 @@ async function run() {
       }
     });
 
-    app.patch("/donations/mark-picked-up/:id",verifyFBToken, async (req, res) => {
-      const id = req.params.id;
-      const { status, receiverCharity } = req.body;
+    app.patch(
+      "/donations/mark-picked-up/:id",
+      verifyFBToken,
+      async (req, res) => {
+        const id = req.params.id;
+        const { status, receiverCharity } = req.body;
 
-      try {
-        // 1. Update donation status and receiverCharity
-        const updateResult = await donationCollection.updateOne(
-          { _id: new ObjectId(id) },
-          {
-            $set: {
-              status: status || "Picked Up",
-              receiverCharity: receiverCharity,
-            },
+        try {
+          // 1. Update donation status and receiverCharity
+          const updateResult = await donationCollection.updateOne(
+            { _id: new ObjectId(id) },
+            {
+              $set: {
+                status: status || "Picked Up",
+                receiverCharity: receiverCharity,
+              },
+            }
+          );
+
+          if (updateResult.modifiedCount === 0) {
+            return res
+              .status(404)
+              .send({ message: "Donation not found or already updated" });
           }
-        );
 
-        if (updateResult.modifiedCount === 0) {
-          return res
-            .status(404)
-            .send({ message: "Donation not found or already updated" });
+          // 2. Update status of donationRequest instead of deleting
+          await donationRequestsCollection.updateMany(
+            { donationId: id },
+            { $set: { status: "Picked Up" } }
+          );
+
+          res.send({
+            message: "Donation marked as Picked Up",
+            updateResult,
+          });
+        } catch (error) {
+          console.error("Pickup error:", error);
+          res.status(500).send({ message: "Pickup failed" });
         }
-
-        // 2. Update status of donationRequest instead of deleting
-        await donationRequestsCollection.updateMany(
-          { donationId: id },
-          { $set: { status: "Picked Up" } }
-        );
-
-        res.send({
-          message: "Donation marked as Picked Up",
-          updateResult,
-        });
-      } catch (error) {
-        console.error("Pickup error:", error);
-        res.status(500).send({ message: "Pickup failed" });
       }
-    });
+    );
 
     // ===================================================================================================================Admin Role Start
 
     // PATCH: Verify donation
-    app.patch("/donations/verify/:id", verifyFBToken,  async (req, res) => {
+    app.patch("/donations/verify/:id", verifyFBToken, async (req, res) => {
       const id = req.params.id;
       const result = await donationCollection.updateOne(
         { _id: new ObjectId(id) },
@@ -497,24 +543,28 @@ async function run() {
     //==============================================================================Deepseek code============================================>>
     // GET: Check if a charity has already requested a donation
     // Server-side endpoint to check if user has already requested
-    app.get("/donationRequests/check/:donationId/:email",verifyFBToken, async (req, res) => {
-      try {
-        const { donationId, email } = req.params;
+    app.get(
+      "/donationRequests/check/:donationId/:email",
+      verifyFBToken,
+      async (req, res) => {
+        try {
+          const { donationId, email } = req.params;
 
-        const existingRequest = await donationRequestsCollection.findOne({
-          donationId,
-          charityEmail: email,
-        });
+          const existingRequest = await donationRequestsCollection.findOne({
+            donationId,
+            charityEmail: email,
+          });
 
-        res.send({ hasRequested: !!existingRequest });
-      } catch (error) {
-        console.error("Error checking donation request:", error);
-        res.status(500).send({ message: "Failed to check request status" });
+          res.send({ hasRequested: !!existingRequest });
+        } catch (error) {
+          console.error("Error checking donation request:", error);
+          res.status(500).send({ message: "Failed to check request status" });
+        }
       }
-    });
+    );
 
     // POST: Create a donation request
-    app.post("/donationRequests",verifyFBToken, async (req, res) => {
+    app.post("/donationRequests", verifyFBToken, async (req, res) => {
       try {
         const requestData = req.body;
         requestData.createdAt = new Date();
@@ -589,7 +639,7 @@ async function run() {
     //     res.status(500).send({ message: "Failed to fetch requests" });
     //   }
     // });
-    app.get("/donationRequests", verifyFBToken, async (req, res) => {
+    app.get("/donationRequests", async (req, res) => {
       const { email, status } = req.query;
 
       const query = {};
@@ -613,30 +663,36 @@ async function run() {
     });
 
     // GET: Get all donation requests made to this restaurant
-    app.get("/restaurant/donation-requests",verifyFBToken, async (req, res) => {
-      const email = req.query.email;
+    app.get(
+      "/restaurant/donation-requests",
+      verifyFBToken,
+      async (req, res) => {
+        const email = req.query.email;
 
-      if (!email) {
-        return res
-          .status(400)
-          .send({ message: "Restaurant email is required" });
+        if (!email) {
+          return res
+            .status(400)
+            .send({ message: "Restaurant email is required" });
+        }
+
+        try {
+          const requests = await donationRequestsCollection
+            .find({ restaurantEmail: email })
+            .sort({ createdAt: -1 })
+            .toArray();
+
+          res.send(requests);
+        } catch (error) {
+          console.error("Error fetching donation requests:", error);
+          res
+            .status(500)
+            .send({ message: "Failed to fetch donation requests" });
+        }
       }
-
-      try {
-        const requests = await donationRequestsCollection
-          .find({ restaurantEmail: email })
-          .sort({ createdAt: -1 })
-          .toArray();
-
-        res.send(requests);
-      } catch (error) {
-        console.error("Error fetching donation requests:", error);
-        res.status(500).send({ message: "Failed to fetch donation requests" });
-      }
-    });
+    );
 
     // DELETE donation request
-    app.delete("/donationRequests/:id",verifyFBToken, async (req, res) => {
+    app.delete("/donationRequests/:id", verifyFBToken, async (req, res) => {
       const id = req.params.id;
       const result = await donationRequestsCollection.deleteOne({
         _id: new ObjectId(id),
@@ -711,7 +767,7 @@ async function run() {
     // });
 
     // PATCH: Accept or Reject donation request
-    app.patch("/requests/:id",verifyFBToken, async (req, res) => {
+    app.patch("/requests/:id", verifyFBToken, async (req, res) => {
       const id = req.params.id;
       const { status, donationId } = req.body;
 
@@ -782,7 +838,7 @@ async function run() {
     // ===========================================================================================================favorite related code start ======================>>
     // ===========================================================================================================favorite related code start ======================>>
 
-    app.post("/favorites",verifyFBToken, async (req, res) => {
+    app.post("/favorites", async (req, res) => {
       try {
         const { donationId, userEmail } = req.body;
 
@@ -814,7 +870,7 @@ async function run() {
     });
 
     // DELETE: Remove a donation from favorites
-    app.delete("/favorites/:id",verifyFBToken, async (req, res) => {
+    app.delete("/favorites/:id", async (req, res) => {
       try {
         const { id } = req.params;
         const { userEmail } = req.body;
@@ -836,7 +892,7 @@ async function run() {
     });
 
     // GET: All favorites with donation details for a specific use
-    app.get("/favorites",verifyFBToken, async (req, res) => {
+    app.get("/favorites", async (req, res) => {
       try {
         const { userEmail } = req.query;
 
@@ -891,7 +947,7 @@ async function run() {
 
     // post a review
 
-    app.post("/reviews",verifyFBToken, async (req, res) => {
+    app.post("/reviews", async (req, res) => {
       try {
         const reviewData = req.body;
         reviewData.createdAt = new Date();
@@ -936,7 +992,7 @@ async function run() {
     });
 
     // GET: Get reviews for a donation (update this endpoint)
-    app.get("/reviews/:donationId",verifyFBToken, async (req, res) => {
+    app.get("/reviews/:donationId", async (req, res) => {
       try {
         const donationId = req.params.donationId;
 
@@ -984,7 +1040,7 @@ async function run() {
     });
 
     // GET: Get all reviews by a specific user with donation details
-    app.get("/user-reviews",verifyFBToken, async (req, res) => {
+    app.get("/user-reviews", async (req, res) => {
       try {
         const { userEmail } = req.query;
 
@@ -1030,7 +1086,7 @@ async function run() {
     });
 
     // DELETE: Delete a review
-    app.delete("/reviews/:id",verifyFBToken, async (req, res) => {
+    app.delete("/reviews/:id", async (req, res) => {
       try {
         const { id } = req.params;
         const { userEmail } = req.body;
@@ -1063,7 +1119,7 @@ async function run() {
 
     // POST: Create a payment intent
     // create payment
-    app.post("/create-payment-intent",verifyFBToken, async (req, res) => {
+    app.post("/create-payment-intent", verifyFBToken, async (req, res) => {
       try {
         const amountInCents = req.body.amountInCents;
 
@@ -1087,7 +1143,7 @@ async function run() {
     });
 
     // POST: Create a charity request
-    app.post("/charity-requests",verifyFBToken, async (req, res) => {
+    app.post("/charity-requests", verifyFBToken, async (req, res) => {
       try {
         const requestData = req.body;
         requestData.createdAt = new Date();
@@ -1100,18 +1156,23 @@ async function run() {
       }
     });
 
-    app.get("/charity-requests",verifyFBToken, verifyAdmin, async (req, res) => {
-      try {
-        const requests = await charityRequestCollection.find({}).toArray();
-        res.send(requests);
-      } catch (error) {
-        console.error("Error fetching charity requests:", error);
-        res.status(500).send({ message: "Failed to fetch charity requests" });
+    app.get(
+      "/charity-requests",
+      verifyFBToken,
+      verifyAdmin,
+      async (req, res) => {
+        try {
+          const requests = await charityRequestCollection.find({}).toArray();
+          res.send(requests);
+        } catch (error) {
+          console.error("Error fetching charity requests:", error);
+          res.status(500).send({ message: "Failed to fetch charity requests" });
+        }
       }
-    });
+    );
 
     // GET: Get charity requests by user email (from URL param)
-    app.get("/charity-requests/:email",verifyFBToken, async (req, res) => {
+    app.get("/charity-requests/:email", verifyFBToken, async (req, res) => {
       try {
         const email = req.params.email; // ✅ use params, not query
 
@@ -1135,7 +1196,7 @@ async function run() {
     });
 
     // PATCH: Update charity request status
-    app.patch("/charity-requests/:id",verifyFBToken, async (req, res) => {
+    app.patch("/charity-requests/:id", verifyFBToken, async (req, res) => {
       const id = req.params.id;
       const { status } = req.body;
       console.log(status);
@@ -1154,7 +1215,7 @@ async function run() {
     // Add this to your server routes (before the run().catch() line)
 
     // POST: Save payment information
-    app.post("/save-payment",verifyFBToken, async (req, res) => {
+    app.post("/save-payment", verifyFBToken, async (req, res) => {
       try {
         const paymentData = req.body;
 
@@ -1172,7 +1233,7 @@ async function run() {
       }
     });
 
-    app.get("/payments/:email",verifyFBToken, async (req, res) => {
+    app.get("/payments/:email", verifyFBToken, async (req, res) => {
       const email = req.params.email;
       try {
         const payments = await paymentsCollection
